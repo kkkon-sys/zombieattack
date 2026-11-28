@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zombie Model Viewer</title>
+<style>
+  :root { --bg: #0d0f0e; --fg: #d8dccf; --muted: #8a9085; --chip: rgba(255,255,255,0.08); }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bg: #0d0f0e; } }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; touch-action: none; }
+  #hud { position: fixed; left: 16px; right: 16px; bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; pointer-events: none; }
+  #hud > * { pointer-events: auto; }
+  button { background: var(--chip); color: var(--fg); border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button[aria-pressed="true"] { background: rgba(160, 40, 30, 0.55); }
+  #msg { color: var(--muted); margin-right: auto; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="hud">
+  <span id="msg">読み込み中…</span>
+  <button id="rot" aria-pressed="true">自動回転</button>
+  <button id="light" aria-pressed="false">懐中電灯</button>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d0f0e);
+scene.fog = new THREE.Fog(0x0d0f0e, 3.5, 9);
+
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 50);
+camera.position.set(0.9, 1.45, 2.6);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.0, 0.1);
+controls.enableDamping = true;
+controls.minDistance = 0.35; controls.maxDistance = 6;
+controls.autoRotate = true; controls.autoRotateSpeed = 0.8;
+
+scene.add(new THREE.HemisphereLight(0x9fb0b8, 0x1a1410, 0.55));
+const moon = new THREE.DirectionalLight(0xc8d6ff, 2.2);
+moon.position.set(-2, 4, 3); moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+Object.assign(moon.shadow.camera, { left: -1.5, right: 1.5, top: 2.2, bottom: -0.5, near: 0.5, far: 10 });
+moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.02;
+scene.add(moon);
+const rim = new THREE.DirectionalLight(0xffa070, 0.7); rim.position.set(2.5, 2, -3); scene.add(rim);
+const fill = new THREE.DirectionalLight(0x8899aa, 0.6); fill.position.set(3, 1.5, 2); scene.add(fill);
+const flash = new THREE.SpotLight(0xfff2d8, 0, 8, 0.35, 0.5, 1.2); scene.add(flash, flash.target);
+
+const ground = new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.MeshStandardMaterial({ color: 0x1c1a16, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+const msg = document.getElementById('msg');
+let model;
+new GLTFLoader().load('zombie.glb', (g) => {
+  model = g.scene;
+  model.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material.vertexColors = true; } });
+  scene.add(model);
+  let tris = 0; model.traverse((o) => { if (o.isMesh) tris += o.geometry.index.count / 3; });
+  msg.textContent = `ドラッグで回転・ホイールで拡大　${Math.round(tris / 1000)}k ポリゴン`;
+}, undefined, (e) => { msg.textContent = '読み込みに失敗しました'; console.error(e); });
+
+const toggle = (id, fn) => { const b = document.getElementById(id); b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); fn(on); }; };
+toggle('rot', (on) => { controls.autoRotate = on; });
+toggle('light', (on) => { flash.intensity = on ? 18 : 0; });
+
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const t = clock.getElapsedTime();
+  if (model) { model.rotation.z = Math.sin(t * 0.9) * 0.012; model.position.y = Math.sin(t * 1.8) * 0.004; }
+  flash.position.copy(camera.position); flash.target.position.copy(controls.target);
+  controls.update(); renderer.render(scene, camera);
+});
+window.__setView = (pos, tgt) => { controls.autoRotate = false; camera.position.set(...pos); controls.target.set(...tgt); controls.update(); };
+</script>
+</body>
+</html>

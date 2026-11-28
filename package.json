@@ -1,0 +1,11 @@
+{
+  "name": "zombieattack",
+  "version": "1.0.0",
+  "private": true,
+  "description": "屍撃 SHIGEKI — third-person zombie shooter with dismemberment",
+  "scripts": {
+    "model": "node model/build-zombie.mjs",
+    "model:game": "node model/build-zombie.mjs zombie-parts.glb --parts",
+    "serve": "python3 -m http.server 4173"
+  }
+}
